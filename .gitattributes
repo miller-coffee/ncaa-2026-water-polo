@@ -1,0 +1,11 @@
+* text=auto
+*.uasset binary
+*.umap binary
+*.blend binary
+*.bin binary
+*.pcm binary
+*.png binary
+*.mp3 binary
+*.mp4 binary
+*.cmd text eol=crlf
+*.tsv text eol=lf
