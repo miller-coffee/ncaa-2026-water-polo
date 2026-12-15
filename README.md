@@ -8,6 +8,14 @@ A Windows water polo game built in Unreal Engine 5.9. Take one of 16 college tea
 
 This independent fan project has no affiliation with the NCAA or the schools depicted. Team ratings and tournament seeding are gameplay choices.
 
+## Play on Windows
+
+[Download the Windows x64 game](https://github.com/miller-coffee/ncaa-2026-water-polo/releases/latest) from the latest release. Choose the ZIP ending in **Windows-x64.zip**, extract it fully, and open **WaterPolo.exe**. Keep both folders next to the executable. The game runs offline without installing Unreal Engine.
+
+Press A or Enter to skip the opening trailer. For local co-op or versus, press Menu on the second controller to join. The ZIP includes controls in PLAY.txt and the Visual C++ runtime installer in `Engine/Extras/Redist/en-us`.
+
+![Swimmer celebrations, both referee signals and the crowd in the game](Docs/RosterPreview.png)
+
 ## Build on Windows
 
 The repository includes the Unreal project, source, Blender files, game assets and tests. Install Unreal Engine 5.9 with Windows support and the [C++ prerequisites](#development). Blender is only needed to edit the models.
@@ -34,7 +42,7 @@ The game reads `Content/League/WaterPoloTrailer.mp4` from the existing loose con
 
 ## Tournament arena
 
-[Art/Arena.blend](Art/Arena.blend) contains the hall, one master cage and a linked opposite cage, the competition ball, 24 spectator models and linked seat placements. Distances use metres with +X toward the home attacking end. The water, officials, swimmers, clocks and animated net response are supplied at runtime. The spectators share rest and Cheer shapes. The game sets the shirt colour and timing at each seat. Keep the master mesh KitIndex, Surface UVs, Finish and Pigment attributes. Apply geometry changes in mesh edit mode on the masters. The western cage uses a 180° rotation at runtime. The exporter reads seat positions, Z rotation, uniform scale, Shirt and Shade.
+[Art/Arena.blend](Art/Arena.blend) contains the hall, one master cage and a linked opposite cage, the competition ball, 48 spectator models and linked seat placements. Distances use metres with +X toward the home attacking end. The water, officials, swimmers, clocks and animated net response are supplied at runtime. The spectators share rest and Cheer shapes. The game sets the shirt colour and timing at each seat. Keep the master mesh KitIndex, Surface UVs, Finish and Pigment attributes. Apply geometry changes in mesh edit mode on the masters. The western cage uses a 180° rotation at runtime. The exporter reads seat positions, Z rotation, uniform scale, Shirt and Shade.
 
 After editing the Blender file, save it and run the following in PowerShell from the project root. Restart the game to reload the new cache.
 
@@ -48,9 +56,13 @@ Tools/VenuePrint.py generates Circuit.png, Current.png and Grip.png using NumPy,
 
 Run the packaged game with `-ArenaCheck -RenderOffscreen -windowed -ResX=1440 -ResY=810 -unattended` for 12 stills under WaterPolo/Saved/Venue, or substitute `-ArenaStudy` for the full 360-frame tour. These modes share filenames. The normal match uses the simulation's clock, shot clock, period and team scores.
 
-## Home cap 4
+## Swimmers and officials
 
-Choose **Shooting practice** to control the Blender swimmer immediately. He also plays home cap 4 in matches. He has an original face, with height and cap color supplied by the game. The roster and commentary still identify the player assigned to that slot. The other players use the existing rigs.
+All 16 teams use the same Blender motion library. Each school and cap slot has a persistent generated face and build. These are original character designs. Roster names and cap numbers are independent of facial appearance. The first school's fourth slot is the reference sculpt. Choose **Shooting practice** to see a close view.
+
+Four.cpp evaluates the 14 swimmers independently. Both levels of detail use the same animation, water contacts and ball attachment. Cast.bin supplies the face basis, the full and reduced triangle sets, and curved numerals for both sides of each cap. Officials.inl reuses face, eye, arm and hand geometry from this export, with two male profiles, separate hair and uniforms, and procedural arm animation for the whistle and flag.
+
+Run the Windows build with `-CastCheck -RenderOffscreen -windowed -ResX=1920 -ResY=1080 -unattended` for 14 goal portraits, five frames of each referee making an exclusion call and a crowd view. Look for Cast00.png through Cast24.png in WaterPolo/Saved. Add `-AllSchools` to this command to capture School000.png through School111.png in team and lineup order instead.
 
 Open [Art/Four.blend](Art/Four.blend) in Blender 5.3 to edit the packed model and 54-bone animation. The markers start at frames 1 (tread), 35 (crawl), 87 (possession), 121 (load), 138 (shot), 158 (pass), 174 (block), 188 (celebrate), 384 (appeal) and 478 (aiming hold). The paired Raise and Reach shape keys coordinate the shoulder, chest and back. Each Hinge bone orients the lower end of the upper arm to the elbow plane. The Ulna bends in this plane and the distal forearm turns with the wrist. The Axilla bones let the underarms slide along the ribs as the shoulders elevate. These helpers bake into the posed mesh and keep the 18 runtime joints. Run Tests/FourRig.py from Blender with Art/Four.blend open to verify the elbow axes and shoulder motion across all clips. The celebration has 193 samples at 30 fps. Call opens the jaw and JawArc corrects its path around the hinge. The upper teeth stay fixed to the skull. Stretch, Seal, Sneer, Dimple, Chin and Tongue layer with the smile, cheek lift, eye movement and blink. The cheek tension curve in the Blender skin material previews the animated relief. The cap trim mesh carries the lash lines, corneas, dental arches and tongue. Each cup has two rows of recessed vents. Negative UV0.x values on team-colour geometry encode their shading. The webbing follows Call and JawArc, with separate TieLeft and TieRight keys for motion at the loose ends. The game supplies the ball. Keep the armature, clip map, mesh attributes and cap trim vertex ordering intact when editing. The base mesh and skin use the CC0 MPFB and Aksel resources credited below.
 
@@ -58,21 +70,23 @@ After saving the Blender file, run these commands from the project directory in 
 
 ```powershell
 & "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" --background Art/Four.blend --python-exit-code 1 --python Tools/ExportFour.py
+& "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" --background Art/Four.blend --python-exit-code 1 --python Tools/ExportCast.py
 python Tests/FourChecks.py
-Copy-Item Content/League/Four.bin Builds/Windows/WaterPolo/Content/League/ -Force
+python Tests/CastChecks.py
+Copy-Item Content/League/Four.bin,Content/League/Cast.bin Builds/Windows/WaterPolo/Content/League/ -Force
 ```
 
-Restart the game after copying. Source/WaterPolo/Four.cpp reads the WPF4 cache. Each sample stores eight contact points, 18 joint frames, two expression values and the posed mesh. Transitions rotate the limbs around their joints using up to four weights per vertex. The right wrist passes through a sculling orientation between possession and crawl. If the cache is missing, the game falls back to the standard swimmer. Tools/MakeFour.py regenerates and overwrites the Blender source from local Intermediate/research assets. It is unnecessary for normal edits or exports.
+Restart the game after copying. Source/WaterPolo/Four.cpp reads the WPF4 and WPC3 caches. Export both from the same Blender file to keep the vertex order in sync. Each sample stores eight contact points, 18 joint frames, two expression values and the posed mesh. Transitions rotate the limbs around their joints using up to four weights per vertex. The right wrist passes through a sculling orientation between possession and crawl. If the cache is missing, the game falls back to the standard swimmer. Tools/MakeFour.py regenerates and overwrites the Blender source from local Intermediate/research assets. It is unnecessary for normal edits or exports.
 
 ### Goal celebration
 
-The first angle frames the rising fist. From 1.46 to 3.79 seconds the camera follows the animated eye line with a 30-degree field of view. The final angle pulls back to show the player turning toward teammates. The key, rim, fill and depth of field changes apply during number 4’s goal celebration. The game restores the regular match lighting at the next cut.
+The first angle frames the rising fist. From 1.46 to 3.79 seconds the camera follows the animated eye line with a 30-degree field of view. The final angle pulls back to show the player turning toward teammates. The key, rim, fill and depth of field changes apply during every scorer’s goal celebration. The game restores the regular match lighting at the next cut.
 
 For an offscreen review, run the game executable with `-FourFaces -RenderOffscreen -windowed -ResX=1280 -ResY=720 -unattended`. This writes 18 portraits under WaterPolo/Saved. The numeric suffix gives the time in frames at 30 fps from the goal. The longer `-FourStudy` capture includes the approach, shot and goal. Tests/FourChecks.py checks eye closure and motion, head-local camera focus, dental width, arch depth, upper and lower tooth motion, tongue travel, expression continuity, tie travel, ear guard fit, the chest UVs and elbow surface stability in the exported performance.
 
-### Skin for cap 4
+### Skin and facial detail
 
-The packed Blender material and the cooked Unreal FourSkin material use the same microdetail map. Tools/FourSurface.py generates Art/FourSurface.png with NumPy. Red and green encode tangent slopes, blue stores roughness and alpha adds pigment variation. Run Tools/FourComplexion.py with NumPy to regenerate Art/FourComplexion.png and Art/FourChest.png. The second UV set lays the map across the whole face so both sides have independent pigment and stubble. The green channel controls how the folds respond to expression. The second UV tile below the face carries the chest hair, so the strands stay on the moving skin. The Unreal material varies subsurface colour and opacity across the lids, nose, lips and cheeks. Refresh packed maps in Blender if editing the textures. Run Tools/FaceBuild.py with the Unreal Python commandlet in Tools/AssetPrep.uproject to run FourSkin.py and FourDetail.py. Copy FourSkin.uasset, FourSurface.uasset, FourComplexion.uasset, FourChest.uasset and FourDetail.uasset from Tools/Content to Content before cooking. The exporter stores iris coordinates in UV0 and encodes the material response in negative surface tags. Four.cpp maps these to vertex alpha. Rebuild the shader with the AssetPrep project, copy it into Content and recook when changing the material. The standard Dermis and WetSkin materials remain in use for everyone else.
+The packed Blender material and the cooked Unreal FourSkin material use the same microdetail map. Tools/FourSurface.py generates Art/FourSurface.png with NumPy. Red and green encode tangent slopes, blue stores roughness and alpha adds pigment variation. Run Tools/FourComplexion.py with NumPy to regenerate Art/FourComplexion.png and Art/FourChest.png. The second UV set lays the map across the whole face so both sides have independent pigment and stubble. The green channel controls how the folds respond to expression. The second UV tile below the face carries the chest hair, so the strands stay on the moving skin. The Unreal material varies subsurface colour and opacity across the lids, nose, lips and cheeks. Refresh packed maps in Blender if editing the textures. Run Tools/FaceBuild.py with the Unreal Python commandlet in Tools/AssetPrep.uproject to run FourSkin.py and FourDetail.py. Copy FourSkin.uasset, FourSurface.uasset, FourComplexion.uasset, FourChest.uasset and FourDetail.uasset from Tools/Content to Content before cooking. The exporter stores iris coordinates in UV0 and encodes the material response in negative surface tags. Four.cpp maps these to vertex alpha. Rebuild the shader with the AssetPrep project, copy it into Content and recook when changing the material. The fallback models use Dermis and WetSkin.
 
 ## First match
 

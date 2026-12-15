@@ -29,6 +29,7 @@ public:
     TSharedPtr<struct FPoolBuffers> Buffers;
     UPROPERTY() TArray<TObjectPtr<UProceduralMeshComponent>> SwimmerSkin;
     UPROPERTY() TArray<TObjectPtr<UProceduralMeshComponent>> SwimmerGear;
+    UPROPERTY() TObjectPtr<UProceduralMeshComponent> OfficialFeatures;
     double WaterDelta=0,ZoomTime=0;
     double StartX=0,StartY=0,StartZ=0,StartDistance=0,StartPitch=0,StartBearing=0;
     bool WasTight=false;

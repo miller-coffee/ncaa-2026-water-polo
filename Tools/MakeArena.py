@@ -230,7 +230,7 @@ for end in (True,False):
                 px,py,pz=xyz(d-.03,x+rand.uniform(-.021,.021),z)
                 seats.append((px,py,pz,(pi if end else -pi/2)+(pi if sign<0 else 0)+rand.uniform(-.205,.205),
                               rand.uniform(.9,1.061),rand.uniform(.63,1.04)*(1.-row*.024),
-                              4+rand.randrange(12)+(0 if row<3 else 12),
+                              4+rand.randrange(24)+(0 if row<3 else 24),
                               rand.choice([0x025797,0x0567ad,0x142641,0xebbd39,0x245481,0x77c1d9,0xd59c46,0xe9e9de,0x263d5e,0x356480,0xcc5749,0x426579,0xe9edef,0x2c3748,0x6b8298,0x0a467a])))
         for j in range(-7,8):
             x=j*width/15
@@ -383,7 +383,7 @@ def spectatorHead(dense,variant):
     geo.uv_layers.new(name='Pigment').data.foreach_set('uv',clean_tex[faces[:,:,1]].astype('f').ravel())
     ob=bpy.data.objects.new('Reduce',geo);scene.collection.objects.link(ob)
     dec=ob.modifiers.new('Facial topology','DECIMATE')
-    dec.ratio=.081 if dense else .038
+    dec.ratio=.14 if dense else .043
     ev=ob.evaluated_get(bpy.context.evaluated_depsgraph_get()).data
     ev.calc_loop_triangles()
     points=np.array([list(p.co)+[0.,0.] for p in ev.vertices])
@@ -394,8 +394,10 @@ def spectatorHead(dense,variant):
 heads=[spectatorHead(j<5,j%5) for j in range(10)]
 # Spectators face +X. Model both rest and applause positions on the same
 # topology so a continuous vertex animation can run in a single draw per tier.
-for variant in range(24):
-    near=variant<12;i=variant%12
+for variant in range(48):
+    near=variant<24;i=variant%12
+    alternate=variant%24>=12
+    headTurn=.27*sin(variant*2.335)
     skin=rand.choice([0x794830,0xb17451,0xe9b18d,0xebc4a1,0x8b5642,0xd08e66,0x8a5944])
     hair=rand.choice([0x302625,0x241f22,0x694537,0x261916,0xbc8449,0x91887a])
     pants=rand.choice([0x17253b,0x5b636e,0x4c6482,0x202635])
@@ -421,8 +423,19 @@ for variant in range(24):
     torso([(.928,0,.076,.144),(.953,0,.083,.088),(.965,0,.07,.073)],white if i%3==1 else ink)
     torso([(.936,0,.068,.068),(1.04,.01,.057,.06)],skin)
     if i%3==2:torso([(.732,0,.147,.19),(.756,0,.15,.195)],0xe5d9a8)
+    if near:
+        # Sleeve and chest trim follow the torso into the raised pose.
+        if alternate:
+            for zz,c in [(.771,ink),(.795,white),(.815,ink)]:
+                torso([(zz,0,.148,.195),(zz+.014,0,.148,.195)],c)
+        elif i%3!=2:
+            for j in range(3):
+                x=.151;y=-.042+j*.027
+                sweep([V((x+lean*.87,y+tilt*.87,.796)),V((x+lean*.96,y-.027+tilt*.96,.866))],
+                      .009,white if j<2 else 0xffbd30,246,5,[V((x+lean*.20+.079,y+tilt*.3,.796+rise)),V((x+.079+lean*.22,y-.027+tilt*.34,.866+rise))],True)
+    skull=len(pts)
     # Jaw, cheeks, temples, hair silhouettes and facial landmarks.
-    headFaces,triangles=heads[i%5+(0 if near else 5)]
+    headFaces,triangles=heads[variant%5+(0 if near else 5)]
     first=len(pts)
     wide=[1.06,1.04,.983,1.0,1.08,1.13,1.015,1.077,1.03,1.,1.05,1.15][i]
     for xx,yy,zz,u,v in headFaces:
@@ -445,17 +458,33 @@ for variant in range(24):
     if i in (2,3,9,10):
         oval(-.065,0,1.057,.056,.097,.17,hair,n=9)
         if i==3:oval(-.086,0,1.206,.061,.062,.066,hair)
-    if i%4==0 or i==7:
+    if (i+(2 if alternate else 0))%4==0 or i==7:
         torso([(1.134,.014,.133,.112),(1.21,.016,.132,.109),(1.247,.014,.068,.063),(1.251,.014,.005,.005)],white,1)
         oval(.119,0,1.14,.075,.088,.009,ink if i==4 else white,1)
     for s in (-1,1):
-        oval(.111,.033*s,1.104,.006,.012,.0046,0x452e23,n=5)
+        if near:
+            oval(.018,.085*s,1.083,.016,.012,.026,skin,n=7)
+            oval(.108,.033*s,1.103,.006,.012,.0049,0xb19685,n=6)
+            oval(.115,.032*s,1.103,.004,.005,.0044,0x231e1b,n=5)
+            if alternate and i%3==0:
+                for u in range(5):
+                    oval(.039-u*.009,.078*s,1.072-u*.016,.025,.011,.034,hair,n=5)
+        else:oval(.111,.033*s,1.104,.006,.012,.0046,0x452e23,n=5)
         if near:
             oval(.107,.036*s,1.119,.01,.019,.004,hair,n=5)
         if i in (0,6):
             oval(.116,s*.038,1.103,.009,.033,.021,0x17222f,n=7)
     oval(.122,0,1.035,.006,.021,.004 if i%3 else .009,0x713c32,n=6)
-    if near and i%2:oval(.129,.066,.804,.006,.018,.018,0xb1c3cc,n=6)
+    if near and i%3==0:oval(.127,0,1.038,.005,.014,.0024,0xf3dcca,n=6)
+    if near and i in (0,6):oval(.119,0,1.109,.004,.023,.003,ink,n=6)
+    if near and alternate and i in (1,5,8,11):
+        oval(.097,0,1.015,.027,.043,.026,hair,n=8)
+        for s in (-1,1):oval(.093,.041*s,1.031,.026,.017,.028,hair,n=6)
+    for k in range(skull,len(pts)):
+        for xyz,a,cx,cy in ((pts,headTurn,lean,tilt),(pose,headTurn*.37,lean*.23+.079*min(1.,rise/.12),tilt*.35)):
+            x,y,z=xyz[k];x-=cx;y-=cy
+            xyz[k]=(cx+x*cos(a)-y*sin(a),cy+x*sin(a)+y*cos(a),z)
+    if near and i%2:oval(.142,.066,.804,.006,.018,.018,0xb1c3cc,n=6)
     def joint(c0,c1,scale,col,k=246):
         start=len(pts)
         for h,r in ((-.96,.22),(-.41,.92),(.45,.9),(.97,.19)):
@@ -497,6 +526,15 @@ for variant in range(24):
               [collarUp,sleeveUp,bend,bend.lerp(fist,.32),fist],True)
         sweep([hand-(hand-elbow).normalized()*.022,hand,hand+(hand-elbow).normalized()*.073],
               [.027,.045,.025],skin,246,5,[fist-(fist-bend).normalized()*.022,fist,fist+(fist-bend).normalized()*.073],True)
+        if near:
+            def digit(base,arm,dy,length):
+                a=(base-arm).normalized()
+                return [base+a*.029+V((0,dy*.56,0)),base+a*length+V((0,dy,0)),base+a*(length+.014)+V((-.006,dy,-.009))]
+            for z in range(4):
+                spread=(z-1.5)*.017
+                sweep(digit(hand,elbow,spread,.092),[.012,.009,.006],skin,246,4,
+                      digit(fist,bend,spread*1.4,.147 if i%4==1 and z==0 else .091),True)
+            if (i+s)%4==0:sweep([elbow.lerp(hand,.79),elbow.lerp(hand,.89)],.038,ink,246,7,[bend.lerp(fist,.79),bend.lerp(fist,.89)])
         hip=V((0,s*.088,.457));knee=V((.36,.117*s,.432));foot=V((.353,.127*s,.096))
         high=hip+V((.078,0,rise))
         raisedKnee=knee+V((-.057,0,.073))
@@ -547,5 +585,12 @@ for screen in bpy.data.screens:
             area.spaces.active.overlay.show_overlays=False
             area.spaces.active.shading.color_type='VERTEX'
 scene['Readme']='Pool water, officials, scoreboard digits and team colours are added by the game. Edit the linked seat masters or the Cheer shape key, then run ExportArena.py.'
+for img in bpy.data.images:
+    path="//"+img.name
+    img.filepath="//"+"x"*120
+    img.filepath=path
+    for packed in img.packed_files:
+        packed.filepath="//"+"x"*120
+        packed.filepath=path
 bpy.ops.wm.save_as_mainfile(filepath=str(Path('Art/Arena.blend').resolve()),compress=True)
 runpy.run_path(str(Path('Tools/ExportArena.py').resolve()))

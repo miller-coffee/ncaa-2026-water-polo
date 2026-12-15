@@ -18,7 +18,7 @@ struct FPoolBuffers {
     arena::VenueKit kit;
     bool built=false,hasChase=false;
     F3 chaseEye=F3::ZeroVector,chaseFocus=F3::ZeroVector;
-    Mesh skin[14],gear[14],water,body,referee;
+    Mesh skin[14],gear[14],water,body,referee,features;
     int rig[14]={},gearCount[14]={};
     TWeakObjectPtr<UDirectionalLightComponent> bounce,stadium[2];
     bool heroLight=false;
@@ -38,10 +38,11 @@ void APoloView::CreateVenue(){
     Water->SetCastShadow(false);
     Spray=Create(TEXT("/Game/WetSkin.WetSkin"));
     Spray->SetCastShadow(false);
-    Skin=Create(TEXT("/Game/Dermis.Dermis"));
+    Skin=Create(Buffers->four.ready()?TEXT("/Game/FourSkin.FourSkin"):TEXT("/Game/Dermis.Dermis"));
+    if(Buffers->four.ready())OfficialFeatures=Create(TEXT("/Game/FourDetail.FourDetail"));
     for(int i=0;i<14;i++){
-        SwimmerSkin.Add(Create(i==3 && Buffers->four.ready()?TEXT("/Game/FourSkin.FourSkin"):TEXT("/Game/Dermis.Dermis")));
-        SwimmerGear.Add(Create(i==3 && Buffers->four.ready()?TEXT("/Game/FourDetail.FourDetail"):TEXT("/Game/WetSkin.WetSkin")));
+        SwimmerSkin.Add(Create(Buffers->four.ready()?TEXT("/Game/FourSkin.FourSkin"):TEXT("/Game/Dermis.Dermis")));
+        SwimmerGear.Add(Create(Buffers->four.ready()?TEXT("/Game/FourDetail.FourDetail"):TEXT("/Game/WetSkin.WetSkin")));
     }
     Basin=Create(TEXT("/Game/Porcelain.Porcelain"));
     People=Create(TEXT("/Game/WetSkin.WetSkin"));
@@ -337,8 +338,9 @@ void APoloView::RenderPool(){
         if(callAge<1.49){
             double sideline=m.refSide?1.:-1.;
             double officialX=m.refX[m.refSide];
-            focus=pos(officialX,sideline*11.,1.635);
-            eye=pos(officialX+sideline*(.57-callAge*.58),sideline*(7.62+.245*callAge),1.51-.17*callAge);
+            double raise=m.rulingType==Call::Exclusion?clamp((callAge-.81)/.49,0.,1.):0.;
+            focus=pos(officialX,sideline*11.,1.665+.19*raise);
+            eye=pos(officialX+sideline*(.57-callAge*.58),sideline*(7.62+.245*callAge),1.74-.125*callAge);
         }else{
             auto& player=m.s[m.offender];
             V front=player.face,across={-front.y,front.x};
@@ -360,21 +362,22 @@ void APoloView::RenderPool(){
         focus=Buffers->chaseFocus;
         eye=Buffers->chaseEye+(focus-Buffers->chaseEye)*(.045*u);
     }
-    const bool portrait=glory && !seeNet && m.scorer==3 && Buffers->four.ready();
+    const bool officialShot=calling && callAge<1.49;
+    const bool portrait=glory && !seeNet && m.scorer>=0 && Buffers->four.ready();
     auto* lens=Camera->GetCameraComponent();
     auto& pp=lens->PostProcessSettings;
-    pp.bOverride_DepthOfFieldFocalDistance=portrait;
-    pp.bOverride_DepthOfFieldSensorWidth=portrait;
-    pp.bOverride_DepthOfFieldFstop=portrait;
-    pp.bOverride_VignetteIntensity=portrait;
+    pp.bOverride_DepthOfFieldFocalDistance=portrait || officialShot;
+    pp.bOverride_DepthOfFieldSensorWidth=portrait || officialShot;
+    pp.bOverride_DepthOfFieldFstop=portrait || officialShot;
+    pp.bOverride_VignetteIntensity=portrait || officialShot;
     if(portrait){
         const double age=GoalSeconds-m.celebration,u=age/GoalSeconds;
-        const auto& player=m.s[3];
+        const auto& player=m.s[m.scorer];
         auto ease01=[](double a){a=clamp(a,0.,1.);return a*a*(3.-2.*a);};
         const double turn=.34*std::sin(2.*PI*u-.8)*ease01(u*7.)-.42*ease01((u-.66)*8.);
         V look=player.face*std::cos(turn)+V{-player.face.y,player.face.x}*std::sin(turn);
         V lateral{-look.y,look.x};
-        const auto socket=Buffers->four.celebrationEyes(u)*(Heights[Game.home][3]/1.747455);
+        const auto socket=Buffers->four.celebrationEyes(u)*(Heights[side(m.scorer)?Game.away:Game.home][m.scorer%7]/1.747455);
         const F3 eyes=pos(player.p+look*socket.X+lateral*socket.Y,socket.Z);
         double yaw=0.,distance=0.,pitch=0.,fov=0.;
         if(age<1.46){
@@ -400,11 +403,17 @@ void APoloView::RenderPool(){
         pp.DepthOfFieldSensorWidth=36.f;
         pp.DepthOfFieldFstop=fov<35.?2.26f:1.7f;
         pp.VignetteIntensity=.44f;
-    }else if(Buffers->heroLight)lens->SetFieldOfView(55.f);
+    }else if(officialShot){
+        lens->SetFieldOfView(float(23.+15.*clamp((callAge-.23)/.81,0.,1.)));
+        pp.DepthOfFieldFocalDistance=float((eye-focus).Size())-12.f;
+        pp.DepthOfFieldSensorWidth=36.f;
+        pp.DepthOfFieldFstop=1.89f;
+        pp.VignetteIntensity=.36f;
+    }else lens->SetFieldOfView(55.f);
     // A high soft key and a cool back light separate the wet shoulder
     // from the stands. Lock both to the original direction of play.
     if(portrait || Buffers->heroLight){
-        const double az=portrait?pos(m.s[3].face,0).Rotation().Yaw:0.;
+        const double az=portrait?pos(m.s[m.scorer].face,0).Rotation().Yaw:0.;
         for(int k=0;k<2;k++){
             if(auto* lamp=Buffers->stadium[k].Get()){
                 lamp->SetIntensity(portrait?(k?2.02f:1.97f):(k?1.59f:3.05f));
@@ -465,6 +474,10 @@ void APoloView::RenderPool(){
             focus=pos(20.,0.,5.14);lens->SetFieldOfView(33);
         }
     }
+    if(StudyFrame>216 && FParse::Param(FCommandLine::Get(),TEXT("CastCheck")) && !FParse::Param(FCommandLine::Get(),TEXT("AllSchools"))){
+        pp.bOverride_DepthOfFieldFocalDistance=false;
+        eye=pos(11.85,-2.7,2.27);focus=pos(17.17,-.6,2.08);lens->SetFieldOfView(41);
+    }
     Camera->SetActorLocationAndRotation(eye,(focus-eye).Rotation());
     auto& buffers=*Buffers;
     if(auto* bounce=buffers.bounce.Get()){
@@ -479,11 +492,14 @@ void APoloView::RenderPool(){
     Mesh& body=buffers.body;Mesh& flesh=buffers.referee;
     body.reset();flesh.reset();
     pool::Contact contact[14]={};
-    officials(body,flesh,m);
     const unsigned tones[]={0xe7dad2,0xb8a295,0xe5d6ce,0x8d796b,0xd9bca5,0xb99580,0xe9dcd0};
     const F3 sight=focus-eye,forward=sight.GetSafeNormal();
-    // Keep the full rig for the featured swimmer. A shoulder zoom should
-    // never promote all fourteen bodies to close-up geometry together.
+    if(buffers.four.ready()){
+        buffers.features.reset();
+        buffers.four.officials(body,flesh,buffers.features,m,eye,forward);
+        buffers.features.submit(OfficialFeatures);
+    }else officials(body,flesh,m);
+    // Both densities use the same evaluated joints, water contacts and action clock.
     bool visible[14]={},detailed[14]={};
     const int featured=glory?m.scorer:calling?m.offender:tight?(wind?m.owner:m.ball.from):live?-1:3;
     double closeBy[14]={};
@@ -500,7 +516,7 @@ void APoloView::RenderPool(){
             if(u<1 && (delta-sight*clamp(u,0.,1.)).SizeSquared()<55.*55.)draw=false;
         }
         visible[i]=draw;
-        detailed[i]=(i==featured && delta.SizeSquared()<920.*920) || (tight && i%7==0 && delta.SizeSquared()<980.*980 && Close>.65);
+        detailed[i]=delta.SizeSquared()<410.*410 || (i==featured && delta.SizeSquared()<920.*920) || (tight && i%7==0 && delta.SizeSquared()<980.*980 && Close>.65);
         if(draw && !detailed[i] && (glory || calling) && along>0. && lateral<(along*.58+38.)*(along*.58+38.))
             closeBy[i]=delta.SizeSquared();
         contact[i].visible=a.out<=0;
@@ -523,8 +539,9 @@ void APoloView::RenderPool(){
         int school=side(i)?Game.away:Game.home;
         Tint shade=rgb(tones[(i*3+side(i))%7]);
         Tint cap=rgb(i%7==0?0xe4242e:side(i)?0xf6fafc:Game.teams[Game.home].color);
-        if(i==3 && buffers.four.ready()){
-            buffers.four.animate(gear,skin,m,cap,Heights[school][3],contact[i],visible[i],dt,displayBall);
+        if(buffers.four.ready()){
+            buffers.four.animate(gear,skin,m,i,school*7+i%7,CapNumber(i),cap,Heights[school][i%7],
+                Frames[school][i%7],detailed[i],contact[i],visible[i],dt,displayBall);
             return;
         }
         swimmer(gear,skin,m,i,shade,cap,detailed[i],Heights[school][i%7],Frames[school][i%7],i+school*7,&contact[i],visible[i]);
@@ -533,11 +550,11 @@ void APoloView::RenderPool(){
         auto* skin=SwimmerSkin[i].Get();auto* gear=SwimmerGear[i].Get();
         if(skin->IsVisible()!=visible[i]){skin->SetVisibility(visible[i]);gear->SetVisibility(visible[i]);}
         if(!visible[i])continue;
-        int rig=i==3 && buffers.four.ready()?7:detailed[i]?((i+7*(side(i)?Game.away:Game.home))%5)+1:6;
+        int rig=buffers.four.ready()?100+CapNumber(i)*2+int(detailed[i]):detailed[i]?((i+7*(side(i)?Game.away:Game.home))%5)+1:6;
         bool reuse=buffers.rig[i]==rig;
         buffers.skin[i].submit(skin,reuse);
         int gearCount=buffers.gear[i].points.Num();
-        buffers.gear[i].submit(gear,reuse && buffers.gearCount[i]==gearCount && !glory);
+        buffers.gear[i].submit(gear,reuse && buffers.gearCount[i]==gearCount && (buffers.four.ready() || !glory));
         buffers.gearCount[i]=gearCount;
         buffers.rig[i]=rig;
     }

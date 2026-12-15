@@ -107,7 +107,7 @@ void APoloView::BeginPlay(){
 void APoloView::OpenIntro(){
     // Batch captures must keep their existing timeline and HUD state.
     const auto* cmd=FCommandLine::Get();
-    for(auto option:{TEXT("NoIntro"),TEXT("NoLoadingScreen"),TEXT("NoStartupMovies"),TEXT("TrailerStudy"),
+    for(auto option:{TEXT("CastCheck"),TEXT("NoIntro"),TEXT("NoLoadingScreen"),TEXT("NoStartupMovies"),TEXT("TrailerStudy"),
         TEXT("ArenaCheck"),TEXT("ArenaStudy"),TEXT("FourFaces"),TEXT("EyeCheck"),TEXT("ShotProfile"),
         TEXT("ShotStudy"),TEXT("BroadcastStudy"),TEXT("CallStudy"),TEXT("FourStudy"),TEXT("WakeStudy"),
         TEXT("SwimStudy"),TEXT("PoloRosterCheck"),TEXT("PoloCheck")})
@@ -463,7 +463,31 @@ void APoloView::Tick(float Seconds){
     if(!Active && WasActive && Prev==Page::Pool){Game.page=Page::Pause;Game.paused=0;}
     WasActive=Active;
     static int profileFrame=0;
-    if(FParse::Param(FCommandLine::Get(),TEXT("TrailerStudy"))){
+    if(FParse::Param(FCommandLine::Get(),TEXT("CastCheck"))){
+        const bool all=FParse::Param(FCommandLine::Get(),TEXT("AllSchools"));
+        const int n=++StudyFrame,frameCount=all?5:9,index=(n-1)/frameCount,k=all?index%14:index;
+        if(index>=(all?112:25)){FPlatformMisc::RequestExit(false);return;}
+        if((n-1)%frameCount==0){
+            Game.page=Page::Pool;Game.mode=0;
+            if(all){Game.home=(index/14)*2;Game.away=Game.home+1;}
+            M.start(1,false,false,120);M.setup(0);M.owner=-1;M.time=1.6;
+            if(k<14){
+                for(int j=0;j<14;j++)M.s[j].p={-dir(side(k))*6.,(j-6.5)*1.24};
+                M.scorer=k;M.s[k].p={4.*dir(side(k)),0};M.s[k].face={double(dir(side(k))),0.};
+                const double beats[]={2.32,1.81,3.34,2.12,2.87,3.59,2.51};
+                M.celebration=GoalSeconds-(all?beats[(index*3+index/7*2)%7]:beats[k%3]);
+                M.ball.p={12.5*dir(side(k)),.52};
+            }else if(k<24){
+                M.refSide=(k-14)/5;M.refX[M.refSide]=.6;
+                M.freeThrow=3.-(.09+.30*((k-14)%5));M.offender=10;M.attack=M.refSide;
+                M.rulingType=Call::Exclusion;
+            }
+        }
+        if(n%frameCount==0){
+            const auto file=all?FString::Printf(TEXT("School%03d.png"),index):FString::Printf(TEXT("Cast%02d.png"),index);
+            FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/file,false,false);
+        }
+    }else if(FParse::Param(FCommandLine::Get(),TEXT("TrailerStudy"))){
         // Scripted exhibition. Capture separate takes without the HUD or tournament state.
         int n=++StudyFrame;
         Pads[0]={};Pads[1]={};
